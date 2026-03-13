@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Business Intelligence Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 20px; background-color: #f4f7f6; }
+        .dashboard-container { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .card h2 { margin-top: 0; font-size: 1.2rem; color: #333; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .full-width { grid-column: span 2; }
+        .loading { text-align: center; font-size: 1.5rem; color: #666; margin-top: 50px; }
+        .error { color: #d32f2f; background: #ffebee; padding: 10px; border-radius: 4px; margin-bottom: 20px; border: 1px solid #ffcdd2; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eee; }
+        th { background-color: #f8f9fa; color: #555; font-weight: 600; }
+        .churned { color: #d32f2f; font-weight: bold; }
+        .active { color: #2e7d32; font-weight: bold; }
+        .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; }
+        .stat-card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); text-align: center; }
+        .stat-value { font-size: 1.5rem; font-weight: bold; color: #2c3e50; }
+        .stat-label { font-size: 0.8rem; color: #7f8c8d; text-transform: uppercase; }
+        #search-box { width: 100%; padding: 8px; border: 1px solid #ddd; border-radius: 4px; margin-bottom: 10px; box-sizing: border-box; }
+    </style>
+</head>
+<body>
+    <h1>Business Intelligence Dashboard</h1>
+    
+    <div id="error-container" class="error" style="display: none;"></div>
+    
+    <div class="stats-grid" id="stats-container">
+        <!-- Stats will be populated here -->
+    </div>
+
+    <div id="loading" class="loading">Loading data...</div>
+    
+    <div class="dashboard-container" id="dashboard" style="display: none;">
+        <div class="card full-width">
+            <h2>Monthly Revenue Trend</h2>
+            <canvas id="revenueChart"></canvas>
+        </div>
+        
+        <div class="card">
+            <h2>Category Performance</h2>
+            <canvas id="categoryChart"></canvas>
+        </div>
+
+        <div class="card">
+            <h2>Regional Analysis</h2>
+            <canvas id="regionChart"></canvas>
+        </div>
+
+        <div class="card full-width">
+            <h2>Top 10 Customers</h2>
+            <input type="text" id="search-box" placeholder="Search customers..." onkeyup="filterCustomers()">
+            <table id="customerTable">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Name</th>
+                        <th>Region</th>
+                        <th>Total Spend</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="customerTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = "http://localhost:8000/api";
+        let allCustomers = [];
+
+        async function fetchData(endpoint) {
+            try {
+                const response = await fetch(`${API_BASE}/${endpoint}`);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                return await response.json();
+            } catch (e) {
+                console.error(`Error fetching ${endpoint}:`, e);
+                document.getElementById('error-container').innerText = `Unable to fetch data: ${e.message}. Make sure the backend is running.`;
+                document.getElementById('error-container').style.display = 'block';
+                return null;
+            }
+        }
+
+        function formatCurrency(val) {
+            return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
+        }
+
+        function filterCustomers() {
+            const searchTerm = document.getElementById('search-box').value.toLowerCase();
+            const filtered = allCustomers.filter(c => 
+                c.name.toLowerCase().includes(searchTerm) || 
+                c.region.toLowerCase().includes(searchTerm) ||
+                c.customer_id.toString().includes(searchTerm)
+            );
+            renderCustomerTable(filtered);
+        }
+
+        function renderCustomerTable(customers) {
+            const tbody = document.getElementById('customerTableBody');
+            tbody.innerHTML = customers.map(c => `
+                <tr>
+                    <td>${c.customer_id}</td>
+                    <td>${c.name}</td>
+                    <td>${c.region}</td>
+                    <td>${formatCurrency(c.total_spend)}</td>
+                    <td class="${c.churned ? 'churned' : 'active'}">${c.churned ? 'Churned' : 'Active'}</td>
+                </tr>
+            `).join('');
+        }
+
+        async function init() {
+            const [revenue, customers, categories, regions] = await Promise.all([
+                fetchData('revenue'),
+                fetchData('top-customers'),
+                fetchData('categories'),
+                fetchData('regions')
+            ]);
+
+            if (!revenue || !customers || !categories || !regions) return;
+
+            allCustomers = customers;
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('dashboard').style.display = 'grid';
+
+            // Overall Stats
+            const totalRevenue = revenue.reduce((sum, r) => sum + r.total_revenue, 0);
+            const totalCustomers = regions.reduce((sum, r) => sum + r.customer_count, 0);
+            const totalOrders = regions.reduce((sum, r) => sum + r.order_count, 0);
+            const avgOrderValue = totalRevenue / totalOrders;
+
+            document.getElementById('stats-container').innerHTML = `
+                <div class="stat-card"><div class="stat-value">${formatCurrency(totalRevenue)}</div><div class="stat-label">Total Revenue</div></div>
+                <div class="stat-card"><div class="stat-value">${totalCustomers}</div><div class="stat-label">Total Customers</div></div>
+                <div class="stat-card"><div class="stat-value">${totalOrders}</div><div class="stat-label">Total Orders</div></div>
+                <div class="stat-card"><div class="stat-value">${formatCurrency(avgOrderValue)}</div><div class="stat-label">Avg Order Value</div></div>
+            `;
+
+            // Revenue Chart
+            new Chart(document.getElementById('revenueChart'), {
+                type: 'line',
+                data: {
+                    labels: revenue.map(r => r.order_year_month),
+                    datasets: [{
+                        label: 'Revenue',
+                        data: revenue.map(r => r.total_revenue),
+                        borderColor: '#3498db',
+                        backgroundColor: 'rgba(52, 152, 219, 0.2)',
+                        fill: true,
+                        tension: 0.1
+                    }]
+                }
+            });
+
+            // Category Chart
+            new Chart(document.getElementById('categoryChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: categories.map(c => c.category),
+                    datasets: [{
+                        data: categories.map(c => c.total_revenue),
+                        backgroundColor: ['#e74c3c', '#2ecc71', '#f1c40f', '#9b59b6', '#34495e']
+                    }]
+                }
+            });
+
+            // Region Chart
+            new Chart(document.getElementById('regionChart'), {
+                type: 'bar',
+                data: {
+                    labels: regions.map(r => r.region),
+                    datasets: [{
+                        label: 'Revenue by Region',
+                        data: regions.map(r => r.total_revenue),
+                        backgroundColor: '#27ae60'
+                    }]
+                },
+                options: { scales: { y: { beginAtZero: true } } }
+            });
+
+            renderCustomerTable(customers);
+        }
+
+        init();
+    </script>
+</body>
+</html>

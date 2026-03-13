@@ -1,0 +1,9 @@
+order_id,customer_id,product,amount,order_date,status
+101,1,Widget A,10.5,2023-02-01,completed
+102,2,Widget B,20.0,15/02/2023,pending
+103,1,Widget A,,2023-03-10,completed
+104,3,Widget C,15.75,03-15-2023,cancelled
+105,2,Widget B,22.0,2023-04-05,refunded
+106,4,Widget A,12.0,2023-05-12,completed
+107,5,Widget B,21.0,2023-06-20,completed
+108,1,Widget C,18.0,2023-07-05,completed

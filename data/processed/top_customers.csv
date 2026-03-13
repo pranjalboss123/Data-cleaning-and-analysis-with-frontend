@@ -1,0 +1,4 @@
+customer_id,name,region,total_spend,latest_order_date,churned
+1,Alice Updated,West,39.75,2023-07-05,False
+5,Eve,Unknown,21.0,2023-06-20,False
+4,David,South,12.0,2023-05-12,False

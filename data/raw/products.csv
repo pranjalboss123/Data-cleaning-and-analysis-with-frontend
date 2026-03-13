@@ -1,0 +1,4 @@
+product_id,product_name,category,unit_price
+1,Widget A,Electronics,10.0
+2,Widget B,Gadgets,20.0
+3,Widget C,Tools,15.0
